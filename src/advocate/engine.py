@@ -332,32 +332,77 @@ def _is_binary(path: Path) -> bool:
         return True
 
 
+_SOURCE_EXTENSIONS = {
+    ".cs", ".csx", ".erb", ".go", ".java", ".js", ".json", ".jsx", ".md", ".php",
+    ".phtml", ".py", ".rake", ".rb", ".rs", ".toml", ".ts", ".tsx", ".yaml", ".yml",
+}
+_SOURCE_NAMES = {"Gemfile", "Rakefile"}
+_SKIP_DIRECTORIES = {
+    ".bundle", ".git", ".venv", "__pycache__", "node_modules", "vendor", "venv",
+    "generated", "Generated",
+}
+
+
+def _is_source_path(path: Path) -> bool:
+    if path.name.lower() == ".env.local.php":
+        return False
+    return path.suffix.lower() in _SOURCE_EXTENSIONS or path.name in _SOURCE_NAMES
+
+
+def _is_laravel_cache(directory: Path) -> bool:
+    return directory.match("bootstrap/cache", case_sensitive=False)
+
+
+def _directory_sources(root: Path) -> set[Path]:
+    sources: set[Path] = set()
+    if _is_laravel_cache(root):
+        return sources
+    for directory, subdirs, files in root.walk():
+        excluded = _SKIP_DIRECTORIES.copy()
+        if "Assets" in subdirs:
+            excluded.update({"Build", "Builds", "Library", "Logs", "Temp", "UserSettings", "bin", "obj"})
+        if any(name.lower().endswith(".csproj") for name in files):
+            excluded.update({"bin", "obj"})
+        if "Cargo.toml" in files:
+            excluded.add("target")
+        if {"package.json", "pyproject.toml", "setup.py", "setup.cfg"}.intersection(files):
+            excluded.update({"build", "dist", "coverage"})
+        if "Gemfile" in files:
+            excluded.update({"tmp", "coverage"})
+        # Recognizable output layouts can also occur in partial project trees.
+        if directory.name in {"bin", "obj"}:
+            excluded.update({"Debug", "Release"})
+        if directory.name == "Library":
+            excluded.add("PackageCache")
+        subdirs[:] = [
+            name for name in subdirs
+            if name not in excluded and not _is_laravel_cache(directory / name)
+        ]
+        for name in files:
+            path = directory / name
+            if _is_source_path(path) and path.is_file():
+                sources.add(path)
+    return sources
+
+
 def load_input(path: str) -> tuple[str, str, str]:
     """Load review input from a path. Returns (content, target, target_type)."""
     p = Path(path).resolve()
     if p.is_dir():
         parts = []
         skipped: list[str] = []
-        extensions = {".py", ".ts", ".js", ".tsx", ".jsx", ".go", ".rs", ".java",
-                      ".md", ".yaml", ".yml", ".toml", ".json"}
-        for f in sorted(p.rglob("*")):
-            if not f.is_file():
-                continue
-            if f.suffix not in extensions:
-                continue
-            if ".git" in f.parts or "__pycache__" in f.parts or "node_modules" in f.parts:
-                continue
-            # Path traversal protection: ensure resolved path is under base dir
-            try:
-                f.resolve().relative_to(p)
-            except ValueError:
+        sources = _directory_sources(p)
+        for f in sorted(sources):
+            resolved = f.resolve()
+            # A file link may only point to another selected file in this tree.
+            if not resolved.is_relative_to(p) or resolved not in sources:
                 skipped.append(str(f))
                 continue
-            if _is_binary(f):
+            if _is_binary(resolved):
                 skipped.append(str(f))
                 continue
             try:
-                text = f.read_text(encoding="utf-8")
+                text = resolved.read_text(encoding="utf-8")
                 parts.append(f"--- {f.relative_to(p)} ---\n{text}\n")
             except (UnicodeDecodeError, PermissionError) as e:
                 skipped.append(f"{f}: {e}")
@@ -365,7 +410,8 @@ def load_input(path: str) -> tuple[str, str, str]:
         if skipped:
             logger.info("Skipped %d files: %s", len(skipped), ", ".join(skipped[:5]))
         if not parts:
-            raise ValueError(f"No source files found in {p}. Supported: {', '.join(sorted(extensions))}")
+            supported = ", ".join(sorted(_SOURCE_EXTENSIONS | _SOURCE_NAMES))
+            raise ValueError(f"No source files found in {p}. Supported: {supported}")
         return "\n".join(parts), str(p), "directory"
     elif p.is_file():
         if _is_binary(p):

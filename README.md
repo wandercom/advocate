@@ -149,9 +149,32 @@ GitHub Releases include the built wheel and sdist. The PyPI package name
 
 ## Supported File Types
 
-When reviewing directories, Advocate reads: `.py`, `.ts`, `.js`, `.tsx`, `.jsx`, `.go`, `.rs`, `.java`, `.md`, `.yaml`, `.yml`, `.toml`, `.json`
+`advocate review ./project` collects UTF-8 text from files with the following
+extensions. Extension matching is case-insensitive.
 
-Binary files, `__pycache__`, `.git`, and `node_modules` are skipped automatically.
+| Directory input | Extensions or exact filenames |
+|---|---|
+| PHP | `.php`, `.phtml` |
+| Ruby and Rails | `.rb`, `.rake`, `.erb`, `Gemfile`, `Rakefile` |
+| C# | `.cs`, `.csx` |
+| JavaScript and TypeScript | `.js`, `.jsx`, `.ts`, `.tsx` |
+| Python, Rust, Go, Java | `.py`, `.rs`, `.go`, `.java` |
+| Documentation and configuration | `.md`, `.yaml`, `.yml`, `.toml`, `.json` |
+
+Advocate skips dependency and generated directories such as `vendor`,
+`node_modules`, `__pycache__`, and `generated`. It uses project layout to
+identify other build output. For example, it skips `Library/` beside Unity's
+`Assets/`, `bin/` and `obj/` beside a `.csproj`, and `build/` beside
+`pyproject.toml`. Application files such as `Assets/Game/Library/Widget.cs`,
+`src/bin/server.rs`, and `src/build/steps.py` are eligible for review.
+Directory reviews skip Symfony's `.env.local.php` environment dump and
+Laravel's entire `bootstrap/cache/` directory.
+Binary files are skipped. File symlinks must resolve to another eligible
+file inside the selected root.
+
+To review an individual UTF-8 text file of any extension, including a diff,
+pass its path directly. To review a diff from stdin, use
+`git diff | advocate review --stdin`.
 
 ## Cost
 
