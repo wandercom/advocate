@@ -7,6 +7,7 @@ import os
 import re
 import tomllib
 from abc import ABC, abstractmethod
+from datetime import date
 from pathlib import Path
 
 
@@ -48,6 +49,12 @@ _PRICING: dict[str, tuple[float, float]] = {
 # text-only contract. (Fable/Mythos are excluded: they reject an explicit
 # `thinking: {"type": "disabled"}` outright, at any effort level.)
 _CLAUDE_5_THINKING_DISABLE_RE = re.compile(r"^claude-(opus|sonnet|haiku)-5(-|$)")
+
+# Opus 5.5 requires the effort control rather than disabling thinking.
+# Check this family before the general Claude 5 pattern.
+_CLAUDE_THINKING_ALWAYS_ON_RE = re.compile(r"^claude-opus-5-5(-|$)")
+_SMALL_REQUEST_MAX_TOKENS = 1024
+_OPUS_55_PRICE_PREFIX = "claude-opus-5-5"
 
 # Status codes worth a short retry: 429 rate-limited, and any 5xx --
 # including Anthropic's 529 overloaded_error. These mean "the API is
@@ -170,6 +177,18 @@ def estimate_cost(model: str, input_tokens: int, output_tokens: int) -> float | 
     display it as such -- silently reporting $0.00 or another model's
     price would be worse than admitting the gap.
     """
+    # Preserve the historical table order and short-alias matching. Reserve
+    # the new namespace so malformed extensions cannot inherit old Opus rates.
+    if model.startswith(_OPUS_55_PRICE_PREFIX):
+        if model != _OPUS_55_PRICE_PREFIX:
+            suffix = model[len(_OPUS_55_PRICE_PREFIX):]
+            if not re.fullmatch(r"-[0-9]{8}", suffix):
+                return None
+            try:
+                date(int(suffix[1:5]), int(suffix[5:7]), int(suffix[7:9]))
+            except ValueError:
+                return None
+        return (input_tokens * 4.0 + output_tokens * 20.0) / 1_000_000
     for key, (inp, out) in _PRICING.items():
         if model.startswith(key) or key.startswith(model):
             return (input_tokens * inp + output_tokens * out) / 1_000_000
@@ -284,6 +303,15 @@ class LLMProvider(ABC):
     def provider_name(self) -> str: ...
 
 
+class CompletionExhausted(RuntimeError):
+    """A completion consumed its budget without text, with reported usage."""
+
+    def __init__(self, message: str, input_tokens: int, output_tokens: int) -> None:
+        super().__init__(message)
+        self.input_tokens = input_tokens
+        self.output_tokens = output_tokens
+
+
 class AnthropicProvider(LLMProvider):
     @property
     def provider_name(self) -> str:
@@ -304,7 +332,13 @@ class AnthropicProvider(LLMProvider):
         )
         # No `temperature` -- Claude 5-family models reject it outright, and
         # Advocate never relied on sampling variance to begin with.
-        if _CLAUDE_5_THINKING_DISABLE_RE.match(self.model):
+        if _CLAUDE_THINKING_ALWAYS_ON_RE.match(self.model):
+            effort = "low" if max_tokens < _SMALL_REQUEST_MAX_TOKENS else "medium"
+            # Stable SDK releases supported by our dependency floor do not all
+            # declare output_config as a keyword; extra_body adds it to the
+            # same JSON request without changing endpoints or retrying.
+            request["extra_body"] = {"output_config": {"effort": effort}}
+        elif _CLAUDE_5_THINKING_DISABLE_RE.match(self.model):
             request["thinking"] = {"type": "disabled"}
         response = await client.messages.create(**request)
         # Only "text"-type blocks are joined. Claude 5-family models think
@@ -318,6 +352,20 @@ class AnthropicProvider(LLMProvider):
             if getattr(block, "type", "text") == "text" and getattr(block, "text", None)
         )
         usage = response.usage
+        if (
+            not text
+            and max_tokens >= _SMALL_REQUEST_MAX_TOKENS
+            and getattr(response, "stop_reason", None) == "max_tokens"
+        ):
+            # A tiny preflight only proves an answered request; a full review
+            # with no text cannot yield a completed persona report.
+            raise CompletionExhausted(
+                f"{self.model} used all {max_tokens} output tokens without "
+                "writing a response (stop_reason=max_tokens); thinking likely "
+                "consumed the budget",
+                _token_count(getattr(usage, "input_tokens", None)),
+                _token_count(getattr(usage, "output_tokens", None)),
+            )
         return text, _token_count(usage.input_tokens), _token_count(usage.output_tokens)
 
 
