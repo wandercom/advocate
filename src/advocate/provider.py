@@ -303,6 +303,15 @@ class LLMProvider(ABC):
     def provider_name(self) -> str: ...
 
 
+class CompletionExhausted(RuntimeError):
+    """A completion consumed its budget without text, with reported usage."""
+
+    def __init__(self, message: str, input_tokens: int, output_tokens: int) -> None:
+        super().__init__(message)
+        self.input_tokens = input_tokens
+        self.output_tokens = output_tokens
+
+
 class AnthropicProvider(LLMProvider):
     @property
     def provider_name(self) -> str:
@@ -325,7 +334,10 @@ class AnthropicProvider(LLMProvider):
         # Advocate never relied on sampling variance to begin with.
         if _CLAUDE_THINKING_ALWAYS_ON_RE.match(self.model):
             effort = "low" if max_tokens < _SMALL_REQUEST_MAX_TOKENS else "medium"
-            request["output_config"] = {"effort": effort}
+            # Stable SDK releases supported by our dependency floor do not all
+            # declare output_config as a keyword; extra_body adds it to the
+            # same JSON request without changing endpoints or retrying.
+            request["extra_body"] = {"output_config": {"effort": effort}}
         elif _CLAUDE_5_THINKING_DISABLE_RE.match(self.model):
             request["thinking"] = {"type": "disabled"}
         response = await client.messages.create(**request)
@@ -347,10 +359,12 @@ class AnthropicProvider(LLMProvider):
         ):
             # A tiny preflight only proves an answered request; a full review
             # with no text cannot yield a completed persona report.
-            raise RuntimeError(
+            raise CompletionExhausted(
                 f"{self.model} used all {max_tokens} output tokens without "
                 "writing a response (stop_reason=max_tokens); thinking likely "
-                "consumed the budget"
+                "consumed the budget",
+                _token_count(getattr(usage, "input_tokens", None)),
+                _token_count(getattr(usage, "output_tokens", None)),
             )
         return text, _token_count(usage.input_tokens), _token_count(usage.output_tokens)
 

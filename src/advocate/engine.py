@@ -20,7 +20,7 @@ from advocate.models import (
     Severity,
 )
 from advocate.personas import PERSONA_META, SYSTEM_PROMPTS
-from advocate.provider import LLMProvider, estimate_cost, transmogrify
+from advocate.provider import CompletionExhausted, LLMProvider, estimate_cost, transmogrify
 from pydantic import ValidationError
 
 logger = logging.getLogger("advocate")
@@ -176,6 +176,18 @@ Your success criterion: {meta['success']}"""
     start = time.monotonic()
     try:
         response, in_tokens, out_tokens = await llm.complete(system, user_prompt, max_tokens=16384)
+    except CompletionExhausted as e:
+        logger.error("Persona %s failed: %s", persona.value, e)
+        return PersonaReport(
+            persona=persona,
+            summary=f"FAILED: {e}",
+            ok=False,
+            error=str(e),
+            duration_ms=(time.monotonic() - start) * 1000,
+            input_tokens=e.input_tokens,
+            output_tokens=e.output_tokens,
+            estimated_cost_usd=estimate_cost(llm.model, e.input_tokens, e.output_tokens),
+        )
     except Exception as e:
         logger.error("Persona %s failed: %s", persona.value, e)
         return PersonaReport(
