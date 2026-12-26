@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "advocate"
-version = "0.1.6"
+version = "0.1.7"
 description = "Six-persona adversarial review engine — stress-tests code, designs, and decisions"
 requires-python = ">=3.12"
 license = "MIT"
@@ -31,6 +31,9 @@ advocate = "advocate.cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/advocate"]
+
+[tool.hatch.build.targets.sdist]
+include = ["/src/advocate", "/README.md", "/RELEASE_NOTES.md", "/LICENSE", "/pyproject.toml", "/config.example.toml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

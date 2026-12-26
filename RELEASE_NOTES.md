@@ -1,3 +1,10 @@
+# Advocate v0.1.7
+
+Changes since v0.1.6:
+
+- Add offline saved-report metadata inspection through `advocate inspect REPORT.json --json`. Incomplete or inconsistent saved results remain distinct from recorded completeness; no provider call or approval is made.
+- Limit source distribution contents to public package source and user documentation, excluding repository work state.
+
 # Advocate v0.1.6
 
 Changes since v0.1.5:
