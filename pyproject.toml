@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "advocate"
-version = "0.1.8"
+version = "0.1.9"
 description = "Six-persona adversarial review engine — stress-tests code, designs, and decisions"
 requires-python = ">=3.12"
 license = "MIT"
