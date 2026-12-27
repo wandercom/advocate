@@ -1,3 +1,10 @@
+# Advocate v0.1.9
+
+Changes since v0.1.8:
+
+- Offline saved-report inspection reconciles explicit persona cost estimates against recorded totals, preserving both and labeling contradictions. Missing legacy cost metadata remains unknown/partial instead of implying zero or failed review.
+- This is report-only arithmetic on supplied metadata. No provider query, review execution, verified billing, authority, or runtime changes.
+
 # Advocate v0.1.8
 
 Changes since v0.1.7:
