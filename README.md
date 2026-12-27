@@ -5,7 +5,7 @@ Six-persona adversarial review engine. Feed it code, a design doc, or an archite
 ## Quick Start
 
 ```bash
-pip install "advocate[anthropic] @ git+https://github.com/wandercom/advocate.git@v0.1.7"
+pip install "advocate[anthropic] @ git+https://github.com/wandercom/advocate.git@v0.1.8"
 
 # Review a file
 advocate review src/main.py
@@ -133,9 +133,9 @@ advocate inspect findings.json --json  # Metadata-only offline saved report summ
 
 | Provider | Default Model | Install |
 |---|---|---|
-| Anthropic | claude-sonnet-4-6 | `pip install "advocate[anthropic] @ git+https://github.com/wandercom/advocate.git@v0.1.7"` |
-| OpenAI | gpt-5.4-mini | `pip install "advocate[openai] @ git+https://github.com/wandercom/advocate.git@v0.1.7"` |
-| Gemini | gemini-2.5-flash | `pip install "advocate[gemini] @ git+https://github.com/wandercom/advocate.git@v0.1.7"` |
+| Anthropic | claude-sonnet-4-6 | `pip install "advocate[anthropic] @ git+https://github.com/wandercom/advocate.git@v0.1.8"` |
+| OpenAI | gpt-5.4-mini | `pip install "advocate[openai] @ git+https://github.com/wandercom/advocate.git@v0.1.8"` |
+| Gemini | gemini-2.5-flash | `pip install "advocate[gemini] @ git+https://github.com/wandercom/advocate.git@v0.1.8"` |
 
 For Anthropic, Advocate reads `ANTHROPIC_API_KEY` by default. If you keep
 several Anthropic keys (for example, one per billing account), configure the

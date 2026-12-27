@@ -1,3 +1,10 @@
+# Advocate v0.1.8
+
+Changes since v0.1.7:
+
+- Directory input selection includes PHP, Ruby/Rails, and C# application source alongside existing languages. Extensions are case-insensitive; Gemfile and Rakefile are exact filenames.
+- Documents dependency, generated and cache directory selection behavior. This is filename/source selection, not redaction, framework analysis or a claim about provider results. Direct-file and stdin selection are unchanged.
+
 # Advocate v0.1.7
 
 Changes since v0.1.6:
