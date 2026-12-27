@@ -158,7 +158,7 @@ def inspect_report(report: Path, as_json: bool) -> None:
         if len(raw) > 16 * 1024 * 1024:
             raise ValueError("report too large")
         document = json.loads(raw)
-        required = {"completed_at", "persona_reports", "total_findings", "cost_partial", "total_cost_usd"}
+        required = {"completed_at", "persona_reports", "total_findings"}
         if not isinstance(document, dict) or not required <= document.keys():
             raise ValueError("missing report fields")
         if not isinstance(document["persona_reports"], list) or any(
@@ -167,8 +167,50 @@ def inspect_report(report: Path, as_json: bool) -> None:
         ):
             raise ValueError("missing persona fields")
         review = Review.model_validate_json(raw, strict=True)
-        if not math.isfinite(review.total_cost_usd) or review.total_cost_usd < 0:
+        reported_cost = review.total_cost_usd if "total_cost_usd" in document else None
+        reported_partial = review.cost_partial if "cost_partial" in document else None
+        if reported_cost is not None and (not math.isfinite(reported_cost) or reported_cost < 0):
             raise ValueError("invalid estimated cost")
+
+        # Use explicitly recorded fields, not model defaults for older reports.
+        known_costs = []
+        missing_persona_cost = False
+        unknown_persona_cost = False
+        for raw_row, row in zip(document["persona_reports"], review.persona_reports):
+            if "estimated_cost_usd" not in raw_row:
+                missing_persona_cost = True
+            elif row.estimated_cost_usd is None:
+                unknown_persona_cost = True
+            else:
+                cost = row.estimated_cost_usd
+                if not math.isfinite(cost) or cost < 0:
+                    raise ValueError("invalid persona estimated cost")
+                known_costs.append(cost)
+        known_subtotal = sum(known_costs, 0.0)
+        if not math.isfinite(known_subtotal):
+            raise ValueError("invalid estimated subtotal")
+        missing_cost_metadata = (missing_persona_cost or reported_cost is None
+                                 or reported_partial is None)
+        # Definite contradictions remain inconsistent even when other metadata is missing.
+        cost_conflict = (
+            reported_cost is not None and (
+                reported_cost < known_subtotal or
+                (not missing_persona_cost and reported_cost != known_subtotal)
+            )
+        ) or (
+            reported_partial is not None and (
+                (unknown_persona_cost and not reported_partial) or
+                (not missing_persona_cost and reported_partial != unknown_persona_cost)
+            )
+        )
+        cost_consistency = (
+            "inconsistent" if cost_conflict else
+            "unknown" if missing_cost_metadata else "consistent"
+        )
+        cost_partial = unknown_persona_cost or missing_cost_metadata
+        if not known_costs and missing_persona_cost:
+            # The legacy record supplied no numeric persona subtotal at all.
+            known_subtotal = None
     except (OSError, ValueError, RecursionError):
         # Never echo raw persisted findings or provider errors in diagnostics.
         raise click.ClickException("Invalid or oversized Advocate report.") from None
@@ -178,7 +220,7 @@ def inspect_report(report: Path, as_json: bool) -> None:
     records = len(review.persona_reports)
     counted = len(findings)
     status = (
-        "inconsistent" if counted != review.total_findings else
+        "inconsistent" if counted != review.total_findings or cost_conflict else
         "incomplete" if failed or not records or not review.completed_at else
         "recorded-complete"
     )
@@ -192,8 +234,11 @@ def inspect_report(report: Path, as_json: bool) -> None:
         "counted_findings": counted,
         "findings_by_severity": dict(sorted(Counter(f.severity.value for f in findings).items())),
         "disagreements": len(review.disagreements),
-        "cost_partial": review.cost_partial,
-        "known_estimated_cost_usd": review.total_cost_usd,
+        "cost_partial": cost_partial,
+        "known_estimated_cost_usd": known_subtotal,
+        "reported_estimated_cost_usd": reported_cost,
+        "reported_cost_partial": reported_partial,
+        "cost_consistency": cost_consistency,
         "scope": "saved-report-only",
         "authority": "none",
     }
@@ -203,6 +248,9 @@ def inspect_report(report: Path, as_json: bool) -> None:
         click.echo(f"Saved report: {status}")
         click.echo(f"Persona records: {records - failed} successful, {failed} failed")
         click.echo(f"Findings: {counted} counted, {review.total_findings} reported")
+        if cost_consistency != "consistent":
+            subtotal = "unknown" if known_subtotal is None else str(known_subtotal)
+            click.echo(f"Cost metadata: {cost_consistency}; known subtotal (USD): {subtotal}")
         click.echo("This describes recorded results only; it is not an approval or a new review.")
 
 

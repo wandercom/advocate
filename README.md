@@ -81,7 +81,17 @@ To inspect a saved JSON report without rerunning a provider, use
 persona successes/failures, counted versus reported findings, disagreement count,
 and stored estimated-cost metadata. It does not print findings, target names,
 or provider errors. It labels incomplete or inconsistent reports and makes no
-approval or review coverage claim. The input limit is 16 MiB.
+approval or review coverage claim. The input limit is 16 MiB. Cost metadata
+preserves the recorded aggregate and partial flag as `reported_estimated_cost_usd`
+and `reported_cost_partial`; absent legacy fields are null. The known subtotal
+(`known_estimated_cost_usd`) is derived only from explicitly supplied finite,
+nonnegative persona estimates, and `cost_partial` distinguishes incomplete cost
+information. For older records with no explicit numeric persona costs and missing
+persona cost fields, the subtotal is unknown rather than zero. `cost_consistency`
+is `consistent`, `inconsistent`, or `unknown`; a definite contradiction also
+marks the report inconsistent, while missing legacy cost metadata alone does not
+make a valid recorded review fail. This is recorded cost arithmetic only, not
+verified billing or a provider query.
 
 ### Severity Levels
 
