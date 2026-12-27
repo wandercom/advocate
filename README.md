@@ -5,7 +5,7 @@ Six-persona adversarial review engine. Feed it code, a design doc, or an archite
 ## Quick Start
 
 ```bash
-pip install "advocate[anthropic] @ git+https://github.com/jmcentire/advocate.git@v0.1.5"
+pip install "advocate[anthropic] @ git+https://github.com/wandercom/advocate.git@v0.1.7"
 
 # Review a file
 advocate review src/main.py
@@ -76,6 +76,13 @@ advocate review src/ --html report.html
 advocate review src/ -o findings.json --html report.html
 ```
 
+To inspect a saved JSON report without rerunning a provider, use
+`advocate inspect findings.json --json`. The local command reports recorded
+persona successes/failures, counted versus reported findings, disagreement count,
+and stored estimated-cost metadata. It does not print findings, target names,
+or provider errors. It labels incomplete or inconsistent reports and makes no
+approval or review coverage claim. The input limit is 16 MiB.
+
 ### Severity Levels
 
 - **critical** -- stop what you're doing and fix this
@@ -106,6 +113,7 @@ advocate review -p red_team        # Specific persona(s)
 advocate review --sequential       # Run one at a time (cheaper)
 advocate review --no-color         # Disable terminal colors
 advocate personas                  # List all personas
+advocate inspect findings.json --json  # Metadata-only offline saved report summary
 ```
 
 ### Options
@@ -125,9 +133,9 @@ advocate personas                  # List all personas
 
 | Provider | Default Model | Install |
 |---|---|---|
-| Anthropic | claude-sonnet-4-6 | `pip install "advocate[anthropic] @ git+https://github.com/jmcentire/advocate.git@v0.1.5"` |
-| OpenAI | gpt-5.4-mini | `pip install "advocate[openai] @ git+https://github.com/jmcentire/advocate.git@v0.1.5"` |
-| Gemini | gemini-2.5-flash | `pip install "advocate[gemini] @ git+https://github.com/jmcentire/advocate.git@v0.1.5"` |
+| Anthropic | claude-sonnet-4-6 | `pip install "advocate[anthropic] @ git+https://github.com/wandercom/advocate.git@v0.1.7"` |
+| OpenAI | gpt-5.4-mini | `pip install "advocate[openai] @ git+https://github.com/wandercom/advocate.git@v0.1.7"` |
+| Gemini | gemini-2.5-flash | `pip install "advocate[gemini] @ git+https://github.com/wandercom/advocate.git@v0.1.7"` |
 
 For Anthropic, Advocate reads `ANTHROPIC_API_KEY` by default. If you keep
 several Anthropic keys (for example, one per billing account), configure the

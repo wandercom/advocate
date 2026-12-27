@@ -139,6 +139,73 @@ def review(target: str | None, provider: str, model: str | None,
     asyncio.run(_review())
 
 
+@main.command("inspect")
+@click.argument("report", type=click.Path(exists=True, dir_okay=False, path_type=Path))
+@click.option("--json", "as_json", is_flag=True, help="Write metadata summary as JSON.")
+def inspect_report(report: Path, as_json: bool) -> None:
+    """Inspect an explicitly selected saved report without contacting a provider."""
+    import json
+    import math
+    from collections import Counter
+
+    from advocate.models import Review
+
+    try:
+        if not report.is_file():
+            raise ValueError("not a regular file")
+        with report.open("rb") as stream:
+            raw = stream.read(16 * 1024 * 1024 + 1)
+        if len(raw) > 16 * 1024 * 1024:
+            raise ValueError("report too large")
+        document = json.loads(raw)
+        required = {"completed_at", "persona_reports", "total_findings", "cost_partial", "total_cost_usd"}
+        if not isinstance(document, dict) or not required <= document.keys():
+            raise ValueError("missing report fields")
+        if not isinstance(document["persona_reports"], list) or any(
+            not isinstance(row, dict) or not {"persona", "ok", "findings"} <= row.keys()
+            for row in document["persona_reports"]
+        ):
+            raise ValueError("missing persona fields")
+        review = Review.model_validate_json(raw, strict=True)
+        if not math.isfinite(review.total_cost_usd) or review.total_cost_usd < 0:
+            raise ValueError("invalid estimated cost")
+    except (OSError, ValueError, RecursionError):
+        # Never echo raw persisted findings or provider errors in diagnostics.
+        raise click.ClickException("Invalid or oversized Advocate report.") from None
+
+    findings = review.all_findings()
+    failed = len(review.failed_reports())
+    records = len(review.persona_reports)
+    counted = len(findings)
+    status = (
+        "inconsistent" if counted != review.total_findings else
+        "incomplete" if failed or not records or not review.completed_at else
+        "recorded-complete"
+    )
+    summary = {
+        "schema": "advocate-saved-report-summary/1",
+        "status": status,
+        "persona_records": records,
+        "recorded_successes": records - failed,
+        "recorded_failures": failed,
+        "reported_findings": review.total_findings,
+        "counted_findings": counted,
+        "findings_by_severity": dict(sorted(Counter(f.severity.value for f in findings).items())),
+        "disagreements": len(review.disagreements),
+        "cost_partial": review.cost_partial,
+        "known_estimated_cost_usd": review.total_cost_usd,
+        "scope": "saved-report-only",
+        "authority": "none",
+    }
+    if as_json:
+        click.echo(json.dumps(summary, sort_keys=True))
+    else:
+        click.echo(f"Saved report: {status}")
+        click.echo(f"Persona records: {records - failed} successful, {failed} failed")
+        click.echo(f"Findings: {counted} counted, {review.total_findings} reported")
+        click.echo("This describes recorded results only; it is not an approval or a new review.")
+
+
 @main.command()
 def personas() -> None:
     """List all available personas."""
